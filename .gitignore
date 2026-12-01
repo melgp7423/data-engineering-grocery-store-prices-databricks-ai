@@ -1,0 +1,194 @@
+# Secrets & credentials — NEVER commit these
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+credentials
+credentials.json
+secrets.json
+*secret*.json
+
+# IAM policy JSONs that mention secrets are fine to commit
+!iam/**/*secret*.json
+.aws/
+aws-exports.js
+
+# Databricks auth / profiles (normally in ~, but sometimes copied into a repo)
+.databrickscfg
+.databrickscfg.*
+.databricks-connect
+*.databricks-token
+databricks_token*
+# Service principal / OAuth secrets exported locally
+*client_secret*
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+*.egg
+build/
+dist/
+eggs/
+.eggs/
+wheels/
+pip-wheel-metadata/
+.installed.cfg
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+.python-version
+
+# Testing & coverage
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+coverage.xml
+*.cover
+.hypothesis/
+
+# Type checkers / linters
+.mypy_cache/
+.pyre/
+.pytype/
+.ruff_cache/
+
+# Jupyter
+# (gitignore can't strip notebook outputs — use nbstripout or a pre-commit
+#  hook so query results / PII in cell outputs don't get committed)
+.ipynb_checkpoints/
+*/.ipynb_checkpoints/*
+
+
+# Lambda / deployment packages
+*.zip
+package/
+layer/python/
+lambda_build/
+.build/
+
+# AWS SAM / CDK / Serverless / Terraform 
+.aws-sam/
+samconfig.toml.bak
+cdk.out/
+cdk.context.json
+.cdk.staging/
+.serverless/
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+*.tfvars
+!example.tfvars
+crash.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# AWS Glue local development
+metastore_db/
+derby.log
+spark-warehouse/
+.glue/
+glue_libs/
+
+# Databricks
+# Asset Bundle local state, deploy cache & internal Terraform state
+# (databricks.yml and resources/*.yml SHOULD be committed)
+.databricks/
+.bundle/
+
+# Legacy dbx tool — keep project.json, ignore lock/sync state
+.dbx/*
+!.dbx/project.json
+
+# Exported workspace archives / notebook exports (commit source .py/.ipynb instead)
+*.dbc
+
+# Databricks Connect / local Spark scratch
+.sparkStaging/
+spark-events/
+checkpoints/
+_checkpoints/
+*.crc
+
+# Local Delta Lake tables (keep tables in S3 / Unity Catalog, not git)
+**/_delta_log/
+*.delta/
+
+# MLflow local tracking
+mlruns/
+mlartifacts/
+mlflow.db
+
+# Local data — keep data in S3 / Unity Catalog, not in git
+# (folder-based so IAM policy / config JSON files are still committed)
+data/
+raw/
+processed/
+curated/
+output/
+downloads/
+tmp/
+bronze/
+silver/
+gold/
+*.parquet
+*.orc
+*.avro
+*.csv
+*.tsv
+*.xlsx
+*.gz
+*.snappy
+*.zstd
+*.json.gz
+# Small sample files for unit tests are OK to commit.
+# The directory rule re-includes folders like tests/fixtures/data/ or
+# tests/fixtures/orders/_delta_log/ that the folder rules above would hide.
+!tests/fixtures/**/
+!tests/fixtures/**
+
+# Athena / query result downloads
+athena_results/
+query_results/
+
+# Logs
+*.log
+logs/
+
+# IDEs & editors
+# Note: the Databricks VS Code extension can write workspace host / cluster IDs
+# into .vscode/settings.json — review it before committing.
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+.idea/
+*.iml
+*.swp
+*.swo
+*~
+.project
+.pydevproject
+.settings/
+
+# OS files
+.DS_Store
+.AppleDouble
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
