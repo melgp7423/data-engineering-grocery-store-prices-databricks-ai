@@ -1,0 +1,138 @@
+name: CI/CD - AWS Lambda Functions
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/aws/extract/extract_target_grocery_prices/handler.py"
+      - "src/aws/extract/extract_trader_joes_grocery_prices/handler.py"
+      - "src/aws/extract/extract_walmart_neighborhood_market_grocery_prices/handler.py"
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/aws/extract/extract_target_grocery_prices/handler.py"
+      - "src/aws/extract/extract_trader_joes_grocery_prices/handler.py"
+      - "src/aws/extract/extract_walmart_neighborhood_market_grocery_prices/handler.py"
+  workflow_dispatch: # manual run: tests + deploys all three
+
+env:
+  AWS_REGION: ${{ env.AWS_REGION }}
+  PYTHON_VERSION: "3.15" # must match the runtime set on your Lambda functions
+  FUNCTION_NAMES: >-
+    {
+      "extract_target_grocery_prices": "${{ secrets.AWS_EXTRACT_TARGET_GROCERY_PRICES_ARN }}",
+      "extract_trader_joes_grocery_prices": "${{ secrets.AWS_EXTRACT_TRADER_JOES_GROCERY_PRICES_ARN }}",
+      "extract_walmart_neighborhood_market_grocery_prices": "${{ secrets.AWS_EXTRACT_WALMART_NEIGHBORHOOD_MARKET_GROCERY_PRICES_ARN }}"
+    }
+
+jobs:
+  detect-changes:
+    runs-on: ubuntu-latest
+    outputs:
+      lambdas: ${{ steps.set.outputs.lambdas }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            extract_target_grocery_prices:
+              - 'src/aws/extract/extract_target_grocery_prices/handler.py'
+            extract_trader_joes_grocery_prices:
+              - 'src/aws/extract/extract_trader_joes_grocery_prices/handler.py'
+            extract_walmart_neighborhood_market_grocery_prices:
+              - 'src/aws/extract/extract_walmart_neighborhood_market_grocery_prices/handler.py'
+
+      - id: set
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo 'lambdas=["extract_target_grocery_prices","extract_trader_joes_grocery_prices","extract_walmart_neighborhood_market_grocery_prices"]' >> "$GITHUB_OUTPUT"
+          else
+            echo 'lambdas=${{ steps.filter.outputs.changes }}' >> "$GITHUB_OUTPUT"
+          fi
+
+  test:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.lambdas != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        lambda: ${{ fromJSON(needs.detect-changes.outputs.lambdas) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.15"
+
+      - name: Install dependencies
+        run: |
+          pip install pytest
+          REQS="src/extract/${{ matrix.lambda }}/requirements.txt"
+          if [ -f "$REQS" ]; then pip install -r "$REQS"; fi
+
+      - name: Run tests
+        env:
+          PYTHONPATH: src
+        run: |
+          TEST_FILE="tests/extract/test_${{ matrix.lambda }}.py"
+          if [ ! -f "$TEST_FILE" ]; then
+            echo "::error::No test file at $TEST_FILE"
+            exit 1
+          fi
+          pytest "$TEST_FILE"
+
+  deploy:
+    needs: [detect-changes, test]
+    if: github.event_name != 'pull_request' && needs.detect-changes.outputs.lambdas != '[]'
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        lambda: ${{ fromJSON(needs.detect-changes.outputs.lambdas) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.15"
+
+      - name: Build deployment package
+        run: |
+          mkdir package
+          REQS="src/extract/${{ matrix.lambda }}/requirements.txt"
+          if [ -f "$REQS" ]; then pip install -r "$REQS" -t package; fi
+          cp -r src/extract/${{ matrix.lambda }}/. package/
+          cd package && zip -r ../code.zip . -x '__pycache__/*' '*.pyc'
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Deploy to Lambda
+        env:
+          DEPLOY_BUCKET: ${{ secrets.AWS_LAMBDA_DEPLOY_ARTIFACTS_S3_BUCKET }}
+        run: |
+          FUNCTION_NAME="${{ fromJSON(env.FUNCTION_NAMES)[matrix.lambda] }}"
+          if [ -z "$FUNCTION_NAME" ]; then
+            echo "::error::No ARN for ${{ matrix.lambda }} - add its AWS_*_ARN repository secret"
+            exit 1
+          fi
+          if [ -z "$DEPLOY_BUCKET" ]; then
+            echo "::error::No deploy bucket - add the AWS_LAMBDA_DEPLOY_ARTIFACTS_S3_BUCKET repository secret"
+            exit 1
+          fi
+          DEPLOY_BUCKET="${DEPLOY_BUCKET##*:::}" # accept a bare bucket name or an ARN
+          S3_KEY="lambda/${{ matrix.lambda }}/${{ github.sha }}.zip"
+          aws s3 cp code.zip "s3://$DEPLOY_BUCKET/$S3_KEY"
+          aws lambda update-function-code \
+            --function-name "$FUNCTION_NAME" \
+            --s3-bucket "$DEPLOY_BUCKET" \
+            --s3-key "$S3_KEY"
+          aws lambda wait function-updated --function-name "$FUNCTION_NAME"
