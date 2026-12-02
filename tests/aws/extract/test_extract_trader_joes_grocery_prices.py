@@ -24,6 +24,52 @@ lambda_handler = handler.lambda_handler
 
 # ---------- ExtractConfig ----------
 
+@pytest.fixture(autouse=True)
+def clear_secret_env(monkeypatch):
+    monkeypatch.delenv("SERPAPI_SECRET_NAME", raising=False)
+
+
+def fake_secrets_client(secret_string):
+    client = MagicMock()
+    client.get_secret_value.return_value = {"SecretString": secret_string}
+    return client
+
+
+def test_config_reads_plaintext_key_from_secrets_manager(monkeypatch):
+    monkeypatch.setenv("SERPAPI_SECRET_NAME", "prod/groceryStoreDatabricksApp/SerpAPIKey")
+    monkeypatch.setenv("SERPAPI_API_KEY", "should_not_be_used")
+    monkeypatch.setenv("S3_BUCKET", "test_bucket")
+    secrets = fake_secrets_client("real_key\n")
+
+    config = ExtractConfig.from_env(secrets_client=secrets)
+
+    assert config.api_key == "real_key"
+    secrets.get_secret_value.assert_called_once_with(
+        SecretId="prod/groceryStoreDatabricksApp/SerpAPIKey"
+    )
+
+
+@pytest.mark.parametrize("secret_string", [
+    '{"SerpAPIKey": "real_key"}',
+    '{"api_key": "real_key", "other": "x"}',
+    '{"anything": "real_key"}',
+])
+def test_config_reads_json_key_from_secrets_manager(monkeypatch, secret_string):
+    monkeypatch.setenv("SERPAPI_SECRET_NAME", "my-secret")
+    monkeypatch.setenv("S3_BUCKET", "test_bucket")
+
+    config = ExtractConfig.from_env(secrets_client=fake_secrets_client(secret_string))
+
+    assert config.api_key == "real_key"
+
+
+def test_config_raises_when_json_secret_has_no_known_field(monkeypatch):
+    monkeypatch.setenv("SERPAPI_SECRET_NAME", "my-secret")
+    monkeypatch.setenv("S3_BUCKET", "test_bucket")
+
+    with pytest.raises(ValueError):
+        ExtractConfig.from_env(secrets_client=fake_secrets_client('{"a": "1", "b": "2"}'))
+
 def test_config_from_env_reads_values(monkeypatch):
     monkeypatch.setenv("SERPAPI_API_KEY", "test_key")
     monkeypatch.setenv("S3_BUCKET", "test_bucket")
@@ -97,6 +143,19 @@ def test_search_raises_after_max_retries():
         client.search("coffee", 92)
 
     assert search_mock.call_count == 2
+
+
+def test_search_error_does_not_leak_api_key():
+    search_mock = MagicMock(side_effect=RuntimeError(
+        "401 Unauthorized for url: https://serpapi.com/search?engine=trader_joes&api_key=secret123&q=x"
+    ))
+    client = build_client(search_mock, max_retries=1)
+
+    with pytest.raises(RuntimeError) as exc_info:
+        client.search("coffee", 92)
+
+    assert "secret123" not in str(exc_info.value)
+    assert "api_key=REDACTED" in str(exc_info.value)
 
 
 # ---------- S3Writer ----------
