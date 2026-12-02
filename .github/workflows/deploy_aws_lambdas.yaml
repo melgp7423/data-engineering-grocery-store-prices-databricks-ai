@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
 
 env:
-  AWS_REGION: ${{ env.AWS_REGION }}
+  AWS_REGION: us-east-2
   PYTHON_VERSION: "3.15"
   FUNCTION_NAMES: >-
     {
