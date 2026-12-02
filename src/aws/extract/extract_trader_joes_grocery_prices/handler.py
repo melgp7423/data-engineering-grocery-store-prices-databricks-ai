@@ -1,6 +1,7 @@
 import json
 import logging
 import os
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
@@ -33,17 +34,59 @@ class ExtractConfig:
     max_retries: int = 3
 
     @classmethod
-    def from_env(cls):
-        missing = [k for k in ("SERPAPI_API_KEY", "S3_BUCKET") if not os.environ.get(k)]
-        if missing:
-            raise EnvironmentError(f"missing required environment variables: {missing}")
+    def from_env(cls, secrets_client=None):
+        if not os.environ.get("S3_BUCKET"):
+            raise EnvironmentError("missing required environment variable: S3_BUCKET")
         return cls(
-            api_key=os.environ["SERPAPI_API_KEY"],
+            api_key=resolve_api_key(secrets_client),
             s3_bucket=os.environ["S3_BUCKET"],
             s3_prefix=os.environ.get("S3_PREFIX", "raw").strip("/"),
             max_workers=int(os.environ.get("MAX_WORKERS", 5)),
             max_retries=int(os.environ.get("MAX_RETRIES", 3)),
         )
+
+
+# Field names a JSON (key/value) secret might store the key under.
+SECRET_JSON_KEYS = ("SERPAPI_API_KEY", "serpapi_api_key", "api_key", "SerpAPIKey")
+
+
+def resolve_api_key(secrets_client=None):
+    """Return the SerpApi key.
+
+    In Lambda, set SERPAPI_SECRET_NAME to the Secrets Manager secret name and the
+    key is read from there. SERPAPI_API_KEY (the raw key) is a fallback for local runs.
+    """
+    secret_name = os.environ.get("SERPAPI_SECRET_NAME")
+    if secret_name:
+        client = secrets_client or boto3.client("secretsmanager")
+        secret = client.get_secret_value(SecretId=secret_name)["SecretString"].strip()
+        try:
+            parsed = json.loads(secret)
+        except json.JSONDecodeError:
+            return secret  # plaintext secret: the value is the key itself
+        if isinstance(parsed, dict):
+            for field in SECRET_JSON_KEYS:
+                if parsed.get(field):
+                    return parsed[field]
+            if len(parsed) == 1:
+                return next(iter(parsed.values()))
+            raise ValueError(
+                f"secret {secret_name!r} is JSON but has none of the fields {SECRET_JSON_KEYS}"
+            )
+        return str(parsed)
+
+    api_key = os.environ.get("SERPAPI_API_KEY")
+    if api_key:
+        return api_key
+    raise EnvironmentError("set SERPAPI_SECRET_NAME (or SERPAPI_API_KEY for local runs)")
+
+
+_API_KEY_PATTERN = re.compile(r"(api_key=)[^&\s]+")
+
+
+def redact(message):
+    """Hide the api_key query parameter that SerpApi puts in its error URLs."""
+    return _API_KEY_PATTERN.sub(r"\1REDACTED", str(message))
 
 
 class TraderJoesSerpClient:
@@ -58,13 +101,13 @@ class TraderJoesSerpClient:
             try:
                 results = self._client.search(params)
                 return results.get("organic_results", [])
-            except Exception as error:  
+            except Exception as error:
                 if attempt == self._max_retries:
-                    raise
+                    raise RuntimeError(redact(error)) from None
                 wait_seconds = 2 ** attempt
                 logger.warning(
                     "search failed (store_id=%s, q=%r, attempt=%s): %s; retrying in %ss",
-                    store_id, query, attempt, error, wait_seconds,
+                    store_id, query, attempt, redact(error), wait_seconds,
                 )
                 time.sleep(wait_seconds)
 
@@ -112,8 +155,8 @@ class TraderJoesExtractor:
                 try:
                     results[query] = future.result()
                 except Exception as error:
-                    logger.error("query failed (city=%s, q=%r): %s", city, query, error)
-                    errors[query] = str(error)
+                    logger.error("query failed (city=%s, q=%r): %s", city, query, redact(error))
+                    errors[query] = redact(error)
 
         payload = {
             "extract_date": extract_date,
