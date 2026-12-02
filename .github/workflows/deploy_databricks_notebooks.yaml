@@ -3,6 +3,8 @@ name: CI/CD - Databricks Notebooks
 on:
   push:
     branches: [main]
+    paths:
+      - "src/databricks/**"
 
 concurrency:
   group: databricks-deploy
