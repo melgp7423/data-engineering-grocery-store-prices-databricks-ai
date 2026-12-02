@@ -31,10 +31,13 @@ jobs:
           filters: |
             extract_target_grocery_prices:
               - 'src/aws/extract/extract_target_grocery_prices/handler.py'
+              - '.github/workflows/deploy_aws_lambdas.yaml'
             extract_trader_joes_grocery_prices:
               - 'src/aws/extract/extract_trader_joes_grocery_prices/handler.py'
+              - '.github/workflows/deploy_aws_lambdas.yaml'
             extract_walmart_neighborhood_market_grocery_prices:
               - 'src/aws/extract/extract_walmart_neighborhood_market_grocery_prices/handler.py'
+              - '.github/workflows/deploy_aws_lambdas.yaml'
 
       - id: set
         run: |
@@ -57,7 +60,7 @@ jobs:
 
       - uses: actions/setup-python@v5
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
+          python-version: "3.15"
 
       - name: Install dependencies
         run: |
@@ -92,7 +95,7 @@ jobs:
 
       - uses: actions/setup-python@v5
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
+          python-version: "3.15"
 
       - name: Build deployment package
         run: |
@@ -105,7 +108,7 @@ jobs:
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
-          aws-region: ${{ env.AWS_REGION }}
+          aws-region: us-east-2
 
       - name: Deploy to Lambda
         run: |
