@@ -40,7 +40,7 @@ class ExtractConfig:
         return cls(
             api_key=os.environ["SERPAPI_API_KEY"],
             s3_bucket=os.environ["S3_BUCKET"],
-            s3_prefix=os.environ.get("S3_PREFIX").strip("/"),
+            s3_prefix=os.environ.get("S3_PREFIX", "raw").strip("/"),
             max_workers=int(os.environ.get("MAX_WORKERS", 5)),
             max_retries=int(os.environ.get("MAX_RETRIES", 3)),
         )
@@ -135,8 +135,6 @@ class TraderJoesExtractor:
         ]
 
 
-# Built on first invocation and reused on warm starts (clients and
-# connections are not recreated on every invoke).
 _extractor = None
 
 
