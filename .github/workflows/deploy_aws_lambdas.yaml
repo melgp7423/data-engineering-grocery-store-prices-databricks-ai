@@ -13,11 +13,11 @@ on:
       - "src/aws/extract/extract_target_grocery_prices/handler.py"
       - "src/aws/extract/extract_trader_joes_grocery_prices/handler.py"
       - "src/aws/extract/extract_walmart_neighborhood_market_grocery_prices/handler.py"
-  workflow_dispatch: # manual run: tests + deploys all three
+  workflow_dispatch:
 
 env:
   AWS_REGION: ${{ env.AWS_REGION }}
-  PYTHON_VERSION: "3.15" # must match the runtime set on your Lambda functions
+  PYTHON_VERSION: "3.15"
   FUNCTION_NAMES: >-
     {
       "extract_target_grocery_prices": "${{ secrets.AWS_EXTRACT_TARGET_GROCERY_PRICES_ARN }}",
@@ -70,14 +70,14 @@ jobs:
       - name: Install dependencies
         run: |
           pip install pytest
-          REQS="src/extract/${{ matrix.lambda }}/requirements.txt"
+          REQS="src/aws/extract/${{ matrix.lambda }}/requirements.txt"
           if [ -f "$REQS" ]; then pip install -r "$REQS"; fi
 
       - name: Run tests
         env:
           PYTHONPATH: src
         run: |
-          TEST_FILE="tests/extract/test_${{ matrix.lambda }}.py"
+          TEST_FILE="tests/aws/extract/test_${{ matrix.lambda }}.py"
           if [ ! -f "$TEST_FILE" ]; then
             echo "::error::No test file at $TEST_FILE"
             exit 1
@@ -105,9 +105,9 @@ jobs:
       - name: Build deployment package
         run: |
           mkdir package
-          REQS="src/extract/${{ matrix.lambda }}/requirements.txt"
+          REQS="src/aws/extract/${{ matrix.lambda }}/requirements.txt"
           if [ -f "$REQS" ]; then pip install -r "$REQS" -t package; fi
-          cp -r src/extract/${{ matrix.lambda }}/. package/
+          cp -r src/aws/extract/${{ matrix.lambda }}/. package/
           cd package && zip -r ../code.zip . -x '__pycache__/*' '*.pyc'
 
       - uses: aws-actions/configure-aws-credentials@v4
@@ -116,23 +116,19 @@ jobs:
           aws-region: ${{ env.AWS_REGION }}
 
       - name: Deploy to Lambda
-        env:
-          DEPLOY_BUCKET: ${{ secrets.AWS_LAMBDA_DEPLOY_ARTIFACTS_S3_BUCKET }}
         run: |
           FUNCTION_NAME="${{ fromJSON(env.FUNCTION_NAMES)[matrix.lambda] }}"
           if [ -z "$FUNCTION_NAME" ]; then
             echo "::error::No ARN for ${{ matrix.lambda }} - add its AWS_*_ARN repository secret"
             exit 1
           fi
-          if [ -z "$DEPLOY_BUCKET" ]; then
-            echo "::error::No deploy bucket - add the AWS_LAMBDA_DEPLOY_ARTIFACTS_S3_BUCKET repository secret"
+          # Direct upload is limited to 50 MB zipped
+          SIZE=$(stat -c%s code.zip)
+          if [ "$SIZE" -gt 52428800 ]; then
+            echo "::error::code.zip is $((SIZE / 1048576)) MB; direct upload limit is 50 MB. Use an S3 bucket or a Lambda layer."
             exit 1
           fi
-          DEPLOY_BUCKET="${DEPLOY_BUCKET##*:::}" # accept a bare bucket name or an ARN
-          S3_KEY="lambda/${{ matrix.lambda }}/${{ github.sha }}.zip"
-          aws s3 cp code.zip "s3://$DEPLOY_BUCKET/$S3_KEY"
           aws lambda update-function-code \
             --function-name "$FUNCTION_NAME" \
-            --s3-bucket "$DEPLOY_BUCKET" \
-            --s3-key "$S3_KEY"
+            --zip-file fileb://code.zip
           aws lambda wait function-updated --function-name "$FUNCTION_NAME"
