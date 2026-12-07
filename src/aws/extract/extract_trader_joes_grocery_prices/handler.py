@@ -13,7 +13,14 @@ import serpapi
 logger = logging.getLogger()
 logger.setLevel(logging.INFO)
 
-search_queries = ["nut-butters-fruit-spreads", "spices", "oils vinegars"]
+# search_queries dictionary is set up as "query" : category_id
+
+search_queries = {
+    "coffee-tea": 194,
+    "spices": 155,
+    "oils-vinegars": 149,
+    "fresh-fruits-veggies": 113,
+}
 
 
 @dataclass(frozen=True)
@@ -89,15 +96,15 @@ def redact(message):
 
 class TraderJoesSerpClient:
 
-    def __init__(self, api_key, max_retries=3, max_pages=105):
+    def __init__(self, api_key, max_retries=3, max_pages=50):
         self._client = serpapi.Client(api_key=api_key)
         self._max_retries = max_retries
         self._max_pages = max_pages
 
-    def search(self, query, store_id):
+    def search(self, query, store_id, category_id=None):
         all_results = []
         for page in range(1, self._max_pages + 1):
-            response = self._search_page(query, store_id, page)
+            response = self._search_page(query, store_id, page, category_id)
             page_results = response.get("organic_results", [])
             all_results.extend(page_results)
             has_next = bool(response.get("serpapi_pagination", {}).get("next"))
@@ -105,27 +112,31 @@ class TraderJoesSerpClient:
                 break
         else:
             logger.warning(
-                "hit MAX_PAGES=%s (store_id=%s, q=%r); results may be incomplete",
+                "hit MAX_PAGES=%s (store_id=%s, q=%r, category_id=%s); results may be incomplete",
                 self._max_pages,
                 store_id,
                 query,
+                category_id,
             )
         logger.info(
-            "fetched %s results over %s page(s) (store_id=%s, q=%r)",
+            "fetched %s results over %s page(s) (store_id=%s, q=%r, category_id=%s)",
             len(all_results),
             page,
             store_id,
             query,
+            category_id,
         )
         return all_results
 
-    def _search_page(self, query, store_id, page):
+    def _search_page(self, query, store_id, page, category_id=None):
         params = {
             "engine": "trader_joes",
             "q": query,
             "store_id": store_id,
             "page": page,
         }
+        if category_id is not None:
+            params["category_id"] = category_id
         for attempt in range(1, self._max_retries + 1):
             try:
                 return self._client.search(params)
@@ -179,8 +190,10 @@ class TraderJoesExtractor:
         results, errors = {}, {}
         with ThreadPoolExecutor(max_workers=self._max_workers) as pool:
             futures = {
-                pool.submit(self._client.search, query, self._store_id): query
-                for query in self._queries
+                pool.submit(
+                    self._client.search, query, self._store_id, category_id
+                ): query
+                for query, category_id in self._queries.items()
             }
             for future in as_completed(futures):
                 query = futures[future]
