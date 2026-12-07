@@ -16,10 +16,25 @@ logger.setLevel(logging.INFO)
 # search_queries dictionary is set up as "query" : category_id
 
 search_queries = {
-    "coffee-tea": 194,
-    "spices": 155,
-    "oils-vinegars": 149,
     "fresh-fruits-veggies": 113,
+    "meat-seafood-plant-based": 122,
+    "pastas-grains": 140,
+    "packaged-fish-meat-fruit-veg": 143,
+    "nut-butters-fruit-spreads": 146,
+    "oils-vinegars": 149,
+    "for-baking-cooking": 152,
+    "spices": 155,
+    "cereals": 158,
+    "honeys-syrups-nectars": 164,
+    "nuts-dried-fruits-seeds": 176,
+    "chips-crackers-crunchy-bites": 170,
+    "dairy-eggs": 44,
+    "cheese": 29,
+    "bakery": 11,
+    "wine-beer-liquor": 200,
+    "juices-more": 185,
+    "coffee-tea": 194,
+    "non-dairy-bev": 191,
 }
 
 
