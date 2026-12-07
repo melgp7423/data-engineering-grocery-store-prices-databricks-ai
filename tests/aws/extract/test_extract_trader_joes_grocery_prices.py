@@ -159,6 +159,19 @@ def test_search_returns_organic_results_and_sends_params():
     )
 
 
+def test_search_sends_category_id_on_every_page():
+    search_mock = MagicMock(side_effect=[
+        page_response([1], has_next=True),
+        page_response([2], has_next=False),
+    ])
+    client = build_client(search_mock)
+
+    assert client.search("spices", 92, category_id=155) == [1, 2]
+    for call in search_mock.call_args_list:
+        assert call.args[0]["category_id"] == 155
+        assert call.args[0]["q"] == "spices"
+
+
 def test_search_follows_pagination_until_no_next_page():
     search_mock = MagicMock(side_effect=[
         page_response([1, 2], has_next=True),
@@ -270,7 +283,7 @@ def test_write_json_puts_object_to_s3():
 # ---------- TraderJoesExtractor ----------
 
 def test_run_writes_results_and_records_errors():
-    def fake_search(query, store_id):
+    def fake_search(query, store_id, category_id):
         if query == "bad query":
             raise RuntimeError("boom")
         return [{"title": query}]
@@ -281,7 +294,8 @@ def test_run_writes_results_and_records_errors():
     writer.build_key.return_value = "raw/key.json"
     writer.write_json.return_value = "raw/key.json"
 
-    summary = TraderJoesExtractor(client, writer, 92, ["coffee", "bad query"]).run()
+    queries = {"coffee": None, "bad query": 155}
+    summary = TraderJoesExtractor(client, writer, 92, queries).run()
 
     assert summary == {"store_id": 92, "s3_key": "raw/key.json", "queries_ok": 1, "queries_failed": 1}
     assert writer.write_json.call_count == 1
@@ -290,8 +304,15 @@ def test_run_writes_results_and_records_errors():
     assert "city" not in payload
     assert payload["results"] == {"coffee": [{"title": "coffee"}]}
     assert payload["errors"] == {"bad query": "boom"}
-    for call in client.search.call_args_list:
-        assert call.args[1] == 92
+    sent = {call.args[0]: call.args[1:] for call in client.search.call_args_list}
+    assert sent == {"coffee": (92, None), "bad query": (92, 155)}
+
+
+def test_search_queries_map_text_to_int_or_none_category():
+    assert handler.search_queries["spices"] == 155
+    for query, category_id in handler.search_queries.items():
+        assert isinstance(query, str)
+        assert category_id is None or isinstance(category_id, int)
 
 
 # ---------- lambda_handler ----------
