@@ -27,6 +27,7 @@ lambda_handler = handler.lambda_handler
 @pytest.fixture(autouse=True)
 def clear_secret_env(monkeypatch):
     monkeypatch.delenv("SERPAPI_SECRET_NAME", raising=False)
+    monkeypatch.setenv("STORE_ID", "92")
 
 
 def fake_secrets_client(secret_string):
@@ -83,6 +84,38 @@ def test_config_from_env_reads_values(monkeypatch):
     assert config.s3_prefix == "raw"
     assert config.max_workers == 2
     assert config.max_retries == 3  # default
+    assert config.max_pages == 50  # default
+    assert config.store_id == 92
+
+
+def test_config_raises_when_store_id_missing(monkeypatch):
+    monkeypatch.setenv("SERPAPI_API_KEY", "test_key")
+    monkeypatch.setenv("S3_BUCKET", "test_bucket")
+    monkeypatch.delenv("STORE_ID")
+
+    with pytest.raises(EnvironmentError, match="STORE_ID"):
+        ExtractConfig.from_env()
+
+
+def test_config_raises_when_store_id_not_a_number(monkeypatch):
+    monkeypatch.setenv("SERPAPI_API_KEY", "test_key")
+    monkeypatch.setenv("S3_BUCKET", "test_bucket")
+    monkeypatch.setenv("STORE_ID", "surprise")
+
+    with pytest.raises(EnvironmentError, match="whole number"):
+        ExtractConfig.from_env()
+
+
+def test_get_extractor_searches_only_the_configured_store(monkeypatch):
+    monkeypatch.setenv("SERPAPI_API_KEY", "test_key")
+    monkeypatch.setenv("S3_BUCKET", "test_bucket")
+    monkeypatch.setenv("STORE_ID", "92")
+    monkeypatch.setattr(handler, "_extractor", None)
+
+    with patch.object(handler.serpapi, "Client"), patch.object(handler.boto3, "client"):
+        extractor = handler.get_extractor()
+
+    assert extractor._store_id == 92
 
 
 def test_config_raises_when_required_env_missing(monkeypatch):
@@ -103,10 +136,17 @@ def test_config_uses_default_prefix_when_not_set(monkeypatch):
 
 # ---------- TraderJoesSerpClient ----------
 
-def build_client(search_mock, max_retries=3):
+def build_client(search_mock, max_retries=3, max_pages=50):
     with patch.object(handler.serpapi, "Client") as client_cls:
         client_cls.return_value.search = search_mock
-        return TraderJoesSerpClient("test_key", max_retries=max_retries)
+        return TraderJoesSerpClient("test_key", max_retries=max_retries, max_pages=max_pages)
+
+
+def page_response(results, has_next):
+    response = {"organic_results": results}
+    if has_next:
+        response["serpapi_pagination"] = {"next": "https://serpapi.com/search.json?page=next"}
+    return response
 
 
 def test_search_returns_organic_results_and_sends_params():
@@ -115,8 +155,55 @@ def test_search_returns_organic_results_and_sends_params():
 
     assert client.search("coffee", 92) == [{"title": "coffee"}]
     search_mock.assert_called_once_with(
-        {"engine": "trader_joes", "q": "coffee", "store_id": 92}
+        {"engine": "trader_joes", "q": "coffee", "store_id": 92, "page": 1}
     )
+
+
+def test_search_follows_pagination_until_no_next_page():
+    search_mock = MagicMock(side_effect=[
+        page_response([1, 2], has_next=True),
+        page_response([3, 4], has_next=True),
+        page_response([5], has_next=False),
+    ])
+    client = build_client(search_mock)
+
+    assert client.search("coffee", 92) == [1, 2, 3, 4, 5]
+    pages = [call.args[0]["page"] for call in search_mock.call_args_list]
+    assert pages == [1, 2, 3]
+
+
+def test_search_stops_on_empty_page_even_if_next_present():
+    search_mock = MagicMock(side_effect=[
+        page_response([1], has_next=True),
+        page_response([], has_next=True),
+    ])
+    client = build_client(search_mock)
+
+    assert client.search("coffee", 92) == [1]
+    assert search_mock.call_count == 2
+
+
+def test_search_stops_at_max_pages():
+    search_mock = MagicMock(return_value=page_response([1], has_next=True))
+    client = build_client(search_mock, max_pages=3)
+
+    assert client.search("coffee", 92) == [1, 1, 1]
+    assert search_mock.call_count == 3
+
+
+def test_search_retries_failed_page_without_restarting():
+    search_mock = MagicMock(side_effect=[
+        page_response([1], has_next=True),
+        RuntimeError("boom"),
+        page_response([2], has_next=False),
+    ])
+    client = build_client(search_mock)
+
+    with patch.object(handler.time, "sleep"):
+        assert client.search("coffee", 92) == [1, 2]
+
+    pages = [call.args[0]["page"] for call in search_mock.call_args_list]
+    assert pages == [1, 2, 2]
 
 
 def test_search_returns_empty_list_when_no_organic_results():
@@ -160,10 +247,9 @@ def test_search_error_does_not_leak_api_key():
 
 # ---------- S3Writer ----------
 
-def test_build_key_uses_date_and_snake_case_city():
+def test_build_key_uses_date_only():
     writer = S3Writer("bucket", "raw", s3_client=MagicMock())
-    assert writer.build_key("2026_12_02", "Surprise") == "raw/2026_12_02_trader_joes_surprise.json"
-    assert writer.build_key("2026_12_02", " Palm Springs ") == "raw/2026_12_02_trader_joes_palm_springs.json"
+    assert writer.build_key("2026_12_02") == "raw/2026_12_02_trader_joes.json"
 
 
 def test_write_json_puts_object_to_s3():
@@ -183,7 +269,7 @@ def test_write_json_puts_object_to_s3():
 
 # ---------- TraderJoesExtractor ----------
 
-def test_extract_store_writes_results_and_records_errors():
+def test_run_writes_results_and_records_errors():
     def fake_search(query, store_id):
         if query == "bad query":
             raise RuntimeError("boom")
@@ -195,26 +281,17 @@ def test_extract_store_writes_results_and_records_errors():
     writer.build_key.return_value = "raw/key.json"
     writer.write_json.return_value = "raw/key.json"
 
-    extractor = TraderJoesExtractor(client, writer, {"Surprise": 92}, ["coffee", "bad query"])
-    summary = extractor.extract_store("Surprise", 92, "2026_12_02")
+    summary = TraderJoesExtractor(client, writer, 92, ["coffee", "bad query"]).run()
 
-    assert summary == {"city": "Surprise", "s3_key": "raw/key.json", "queries_ok": 1, "queries_failed": 1}
+    assert summary == {"store_id": 92, "s3_key": "raw/key.json", "queries_ok": 1, "queries_failed": 1}
+    assert writer.write_json.call_count == 1
     payload = writer.write_json.call_args.args[1]
     assert payload["store_id"] == 92
+    assert "city" not in payload
     assert payload["results"] == {"coffee": [{"title": "coffee"}]}
     assert payload["errors"] == {"bad query": "boom"}
-
-
-def test_run_writes_one_file_per_store():
-    client = MagicMock()
-    client.search.return_value = []
-    writer = MagicMock()
-    stores = {"Surprise": 92, "Goodyear": 289, "Phoenix": 320}
-
-    summary = TraderJoesExtractor(client, writer, stores, ["coffee"]).run()
-
-    assert [item["city"] for item in summary] == ["Surprise", "Goodyear", "Phoenix"]
-    assert writer.write_json.call_count == 3
+    for call in client.search.call_args_list:
+        assert call.args[1] == 92
 
 
 # ---------- lambda_handler ----------
@@ -222,12 +299,10 @@ def test_run_writes_one_file_per_store():
 @pytest.mark.parametrize("failed, expected_status", [(0, 200), (2, 207)])
 def test_lambda_handler_status_code(failed, expected_status):
     extractor = MagicMock()
-    extractor.run.return_value = [
-        {"city": "Surprise", "s3_key": "k", "queries_ok": 1, "queries_failed": failed}
-    ]
+    extractor.run.return_value = {"store_id": 92, "s3_key": "k", "queries_ok": 1, "queries_failed": failed}
 
     with patch.object(handler, "get_extractor", return_value=extractor):
         response = lambda_handler({}, None)
 
     assert response["statusCode"] == expected_status
-    assert json.loads(response["body"])["failed_queries"] == failed
+    assert json.loads(response["body"])["queries_failed"] == failed
