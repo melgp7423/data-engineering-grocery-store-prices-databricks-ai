@@ -13,7 +13,7 @@ import serpapi
 logger = logging.getLogger()
 logger.setLevel(logging.INFO)
 
-search_queries = ["nut butters fruit spreads", "spices"]
+search_queries = ["nut butters fruit spreads", "spices", "oils vinegars"]
 
 
 @dataclass(frozen=True)
