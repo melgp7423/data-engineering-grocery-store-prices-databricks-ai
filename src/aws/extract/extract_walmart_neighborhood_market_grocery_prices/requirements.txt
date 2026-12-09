@@ -1,0 +1,2 @@
+serpapi
+boto3
