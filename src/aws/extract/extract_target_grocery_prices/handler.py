@@ -28,55 +28,12 @@ class TargetCategory:
 # search_queries dictionary is set up as "query" : TargetCategory(category_id, use_facet)
 
 search_queries = {
-    "dips-spreads-chips-snacks-cookies-grocery": TargetCategory(
-        "5xsy5", use_facet=True
-    ),
-    "salad-mixes-kits-packaged-prepared-produce-grocery": TargetCategory(
-        "by5pi", use_facet=True
-    ),
     "pasta-pantry-grocery": TargetCategory("h92hn", use_facet=True),
-    "rice-grains-dried-beans-pantry-grocery": TargetCategory("5xsyc", use_facet=True),
-    "flours-meals-baking-ingredients-pantry-grocery": TargetCategory(
-        "4u9lu", use_facet=True
-    ),
-    "sugar-sweeteners-pantry-grocery": TargetCategory("5xt0u", use_facet=True),
-    "nuts-seeds-snacks-grocery": TargetCategory("tc851", use_facet=True),
-    "herbs-spices-seasonings-pantry-grocery": TargetCategory("5xszu", use_facet=True),
-    "sugar-sweeteners-pantry-grocery": TargetCategory("5xt0u", use_facet=True),
-    "cooking-oil-pantry-grocery": TargetCategory("4u9ly", use_facet=True),
-    "spreads-jams-nut-butters-pantry-grocery": TargetCategory("5xszr", use_facet=True),
-    "canned-packaged-goods-pantry-grocery": TargetCategory("5xt05", use_facet=True),
     "olives-pickles-peppers-canned-packaged-goods-pantry-grocery": TargetCategory(
         "40p8x", use_facet=True
     ),
-    "dairy-eggs-cheese-grocery": TargetCategory("5xszm", use_facet=True),
-    "coffee-beverages-grocery": TargetCategory("4yi5p", use_facet=True),
-    "deli-grocery": TargetCategory("5hp74", use_facet=True),
     "fresh-fruit-produce-grocery": TargetCategory("4tglt", use_facet=False),
     "fresh-vegetables-produce-grocery": TargetCategory("4tglh", use_facet=False),
-    "fresh-beef-meat-seafood-grocery": TargetCategory("4tgi8", use_facet=False),
-    "fresh-chicken-meat-seafood-grocery": TargetCategory("4tgi7", use_facet=False),
-    "fresh-pork-meat-seafood-grocery": TargetCategory("4tgi2", use_facet=False),
-    "bacon-hot-dogs-sausage-fresh-meat-seafood-grocery": TargetCategory(
-        "crmcy", use_facet=False
-    ),
-    "seafood-meat-grocery": TargetCategory("4tgi0", use_facet=False),
-    "plant-based-meat-alternatives-fresh-seafood-grocery": TargetCategory(
-        "4tgi3", use_facet=False
-    ),
-    "breads-bakery-bread-grocery": TargetCategory("5xt18", use_facet=False),
-    "tortillas-flatbreads-wraps-bakery-bread-grocery": TargetCategory(
-        "4ss7f", use_facet=False
-    ),
-    "rolls-buns-bakery-bread-grocery": TargetCategory("c51ff", use_facet=False),
-    "milk-plant-based-dairy-eggs-cheese-grocery": TargetCategory(
-        "5xszh", use_facet=False
-    ),
-    "juice-beverages-grocery": TargetCategory("5xt0o", use_facet=False),
-    "wine-beer-liquor-beverages": TargetCategory("5n5q6", use_facet=False),
-    "canned-powdered-milk-baking-ingredients-pantry-grocery": TargetCategory(
-        "5xt03", use_facet=False
-    ),
 }
 
 
