@@ -32,6 +32,7 @@ search_queries = {
     "olives-pickles-peppers-canned-packaged-goods-pantry-grocery": TargetCategory(
         "40p8x", use_facet=True
     ),
+    "nuts-seeds-snacks-grocery": TargetCategory("tc851", use_facet=True),
     "fresh-fruit-produce-grocery": TargetCategory("4tglt", use_facet=False),
     "fresh-vegetables-produce-grocery": TargetCategory("4tglh", use_facet=False),
 }
