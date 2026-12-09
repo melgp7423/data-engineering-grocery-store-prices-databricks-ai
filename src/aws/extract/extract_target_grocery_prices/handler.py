@@ -15,7 +15,7 @@ logger.setLevel(logging.INFO)
 
 # Facet sent with every query whose TargetCategory has use_facet=True.
 # Queries with use_facet=False send no facet at all.
-# Facet sets to only extract Target brand items
+# Facet sets to only extract Target brand items.
 FACET = "xmf9o"
 
 
@@ -46,7 +46,7 @@ class ExtractConfig:
     s3_prefix: str = "raw"
     max_workers: int = 5
     max_retries: int = 3
-    max_pages: int = 50
+    max_pages: int = 75
 
     @classmethod
     def from_env(cls, secrets_client=None):
@@ -65,7 +65,7 @@ class ExtractConfig:
             s3_prefix=os.environ.get("S3_PREFIX", "raw").strip("/"),
             max_workers=int(os.environ.get("MAX_WORKERS", 5)),
             max_retries=int(os.environ.get("MAX_RETRIES", 3)),
-            max_pages=int(os.environ.get("MAX_PAGES", 50)),
+            max_pages=int(os.environ.get("MAX_PAGES", 75)),
         )
 
 
@@ -110,7 +110,7 @@ def redact(message):
 
 class TargetSerpClient:
 
-    def __init__(self, api_key, max_retries=3, max_pages=50):
+    def __init__(self, api_key, max_retries=3, max_pages=75):
         self._client = serpapi.Client(api_key=api_key)
         self._max_retries = max_retries
         self._max_pages = max_pages
