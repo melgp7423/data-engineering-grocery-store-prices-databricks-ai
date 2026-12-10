@@ -28,7 +28,7 @@ SELECT * FROM read_files(
 -- MAGIC %md 
 -- MAGIC **Create catalog table for Walmart Neighborhood Market Grocery Prices from the raw S3 bucket**
 
--- MAGIC TBLEPROPERTIES is required for this query because there were spaces within the lambda functions search queries.
+-- MAGIC TBLEPROPERTIES is required for this query because there were spaces within the lambda functions search queries. Lambda function search queries don't extract data as well with dashes between words
 
 -- COMMAND ----------
 
