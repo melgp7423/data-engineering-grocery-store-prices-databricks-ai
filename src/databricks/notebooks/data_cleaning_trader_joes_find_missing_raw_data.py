@@ -1,0 +1,69 @@
+# Databricks notebook source
+# MAGIC %md
+# MAGIC **Use pandas to find missing data within the trader joes dataset**
+
+# COMMAND ----------
+
+from pyspark.sql import functions as F
+from pyspark.sql import types as T
+
+dbutils.widgets.text("source_table", "")
+SOURCE_TABLE = dbutils.widgets.get("source_table")
+
+CHECK_COLUMNS = ["product_id", "title", "category", "extracted_price"]
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC **Flatten `results` (one field per search query, each an array of products) into one row per product**
+
+# COMMAND ----------
+
+product_schema = T.StructType(
+    [
+        T.StructField("product_id", T.StringType()),
+        T.StructField("title", T.StringType()),
+        T.StructField("category", T.StringType()),
+        T.StructField("extracted_price", T.DoubleType()),
+    ]
+)
+
+results_schema = T.MapType(T.StringType(), T.ArrayType(product_schema))
+
+products_df = (
+    spark.read.table(SOURCE_TABLE)
+    .withColumn("results", F.from_json(F.to_json("results"), results_schema))
+    .select(F.explode("results").alias("search_query", "products"))
+    .select("search_query", F.explode("products").alias("product"))
+    .select("search_query", *[F.col(f"product.{c}").alias(c) for c in CHECK_COLUMNS])
+)
+
+pdf = products_df.toPandas()
+
+# Treat empty / whitespace-only strings as missing too, not just nulls.
+pdf[CHECK_COLUMNS] = pdf[CHECK_COLUMNS].replace(r"^\s*$", None, regex=True)
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC **Count missing values**
+
+# COMMAND ----------
+
+missing_mask = pdf[CHECK_COLUMNS].isna()
+
+print(f"Total rows: {len(pdf)}")
+print(f"Rows missing at least one value: {missing_mask.any(axis=1).sum()}")
+print("\nMissing values per column:")
+print(missing_mask.sum())
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC **Missing values per search query, and the rows that have them**
+
+# COMMAND ----------
+
+display(missing_mask.groupby(pdf["search_query"]).sum().reset_index())
+
+display(pdf[missing_mask.any(axis=1)])
