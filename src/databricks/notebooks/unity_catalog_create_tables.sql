@@ -4,7 +4,7 @@
 
 -- COMMAND ----------
 
-CREATE OR REPLACE TABLE grocery_prices_s3_raw_data.default.trader_joes_raw_data AS
+CREATE OR REPLACE TABLE grocery_prices.bronze.trader_joes_raw_data AS
 SELECT * FROM read_files(
   :trader_joes_raw_s3_database,
   format => 'json'
@@ -17,7 +17,7 @@ SELECT * FROM read_files(
 
 -- COMMAND ----------
 
-CREATE OR REPLACE TABLE grocery_prices_s3_raw_data.default.target_raw_data AS
+CREATE OR REPLACE TABLE grocery_prices.bronze.target_raw_data AS
 SELECT * FROM read_files(
   :target_raw_s3_database,
   format => 'json'
@@ -32,7 +32,7 @@ SELECT * FROM read_files(
 
 -- COMMAND ----------
 
-CREATE OR REPLACE TABLE grocery_prices_s3_raw_data.default.walmart_neighborhood_market_raw_data 
+CREATE OR REPLACE TABLE grocery_prices.bronze.walmart_neighborhood_market_raw_data 
 TBLPROPERTIES ('delta.columnMapping.mode' = 'name')
 AS
 SELECT * FROM read_files(
