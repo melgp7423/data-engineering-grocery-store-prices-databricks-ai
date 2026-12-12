@@ -4,7 +4,7 @@
 
 -- COMMAND ----------
 
-CREATE OR REPLACE TABLE :trader_joes_bronze_catalog AS
+CREATE OR REPLACE TABLE IDENTIFIER(:trader_joes_bronze_catalog) AS
 SELECT * FROM read_files(
   :trader_joes_raw_s3_database,
   format => 'json'
@@ -17,7 +17,7 @@ SELECT * FROM read_files(
 
 -- COMMAND ----------
 
-CREATE OR REPLACE TABLE :target_bronze_catalog AS
+CREATE OR REPLACE TABLE IDENTIFIER(:target_bronze_catalog) AS
 SELECT * FROM read_files(
   :target_raw_s3_database,
   format => 'json'
@@ -32,7 +32,7 @@ SELECT * FROM read_files(
 
 -- COMMAND ----------
 
-CREATE OR REPLACE TABLE :walmart_neighborhood_market_bronze_catalog
+CREATE OR REPLACE TABLE IDENTIFIER(:walmart_neighborhood_market_bronze_catalog)
 TBLPROPERTIES ('delta.columnMapping.mode' = 'name')
 AS
 SELECT * FROM read_files(
