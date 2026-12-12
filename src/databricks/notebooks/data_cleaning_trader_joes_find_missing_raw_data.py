@@ -64,6 +64,10 @@ print(missing_mask.sum())
 
 # COMMAND ----------
 
-display(missing_mask.groupby(pdf["search_query"]).sum().reset_index())
+missing_rows = pdf[missing_mask.any(axis=1)]
 
-display(pdf[missing_mask.any(axis=1)])
+if missing_rows.empty:
+    print("No missing values detected.")
+else:
+    display(missing_mask.groupby(pdf["search_query"]).sum().reset_index())
+    display(missing_rows)
