@@ -12,6 +12,15 @@ SOURCE_TABLE = dbutils.widgets.get("source_table")
 
 CHECK_COLUMNS = ["product_id", "title", "product_type", "offer_price"]
 
+# Where each check column lives inside a product struct.
+# offer_price is nested under primary_offer.
+COLUMN_PATHS = {
+    "product_id": "product.product_id",
+    "title": "product.title",
+    "product_type": "product.product_type",
+    "offer_price": "product.primary_offer.offer_price",
+}
+
 # COMMAND ----------
 
 # MAGIC %md
@@ -24,7 +33,14 @@ product_schema = T.StructType(
         T.StructField("product_id", T.StringType()),
         T.StructField("title", T.StringType()),
         T.StructField("product_type", T.StringType()),
-        T.StructField("offer_price", T.DoubleType()),
+        T.StructField(
+            "primary_offer",
+            T.StructType(
+                [
+                    T.StructField("offer_price", T.DoubleType()),
+                ]
+            ),
+        ),
     ]
 )
 
@@ -35,7 +51,7 @@ products_df = (
     .withColumn("results", F.from_json(F.to_json("results"), results_schema))
     .select(F.explode("results").alias("search_query", "products"))
     .select("search_query", F.explode("products").alias("product"))
-    .select("search_query", *[F.col(f"product.{c}").alias(c) for c in CHECK_COLUMNS])
+    .select("search_query", *[F.col(COLUMN_PATHS[c]).alias(c) for c in CHECK_COLUMNS])
 )
 
 pdf = products_df.toPandas()
