@@ -21,7 +21,7 @@ CHECK_COLUMNS = ["tcin", "title", "category", "extracted_price"]
 
 product_schema = T.StructType(
     [
-        T.StructField("product_id", T.StringType()),
+        T.StructField("tcin", T.StringType()),
         T.StructField("title", T.StringType()),
         T.StructField("category", T.StringType()),
         T.StructField("extracted_price", T.DoubleType()),
