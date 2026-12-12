@@ -10,7 +10,7 @@ from pyspark.sql import types as T
 dbutils.widgets.text("source_table", "")
 SOURCE_TABLE = dbutils.widgets.get("source_table")
 
-CHECK_COLUMNS = ["tcin", "title", "category", "extracted_price"]
+CHECK_COLUMNS = ["tcin", "title", "extracted_price"]
 
 # COMMAND ----------
 
@@ -23,7 +23,6 @@ product_schema = T.StructType(
     [
         T.StructField("tcin", T.StringType()),
         T.StructField("title", T.StringType()),
-        T.StructField("category", T.StringType()),
         T.StructField("extracted_price", T.DoubleType()),
     ]
 )
